@@ -16,10 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun Onboarding(store: Store) {
@@ -31,13 +28,14 @@ fun Onboarding(store: Store) {
         Text("Your games in one console-style place. Games open as their own apps.")
         Text("Optional features are separate downloads. You can remove them at any time.")
         Text("No account, ads or analytics. No permission is asked until a feature needs it.")
+        Choices("How do you want to play?", listOf("Automatic", "Portrait", "Landscape"), store.rotation) { store.rotation = it }
         ThemeChoices(store)
         Button({ store.onboarded = true }) { Text("Start") }
     }
 }
 
 @Composable
-private fun Choices(title: String, options: List<String>, selected: Int, pick: (Int) -> Unit) {
+fun Choices(title: String, options: List<String>, selected: Int, pick: (Int) -> Unit) {
     Text(title, fontWeight = FontWeight.Bold)
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { i, label -> FilterChip(selected == i, { pick(i) }, { Text(label) }) }
@@ -45,21 +43,10 @@ private fun Choices(title: String, options: List<String>, selected: Int, pick: (
 }
 
 @Composable
-private fun ThemeChoices(store: Store) {
+fun ThemeChoices(store: Store) {
     Choices("Accent colour", Accents.map { it.first }, store.accent) { store.accent = it }
     Choices("Background", listOf("Midnight", "Black"), if (store.black) 1 else 0) { store.black = it == 1 }
     Choices("Animations", Animations, store.animation) { store.animation = it }
-}
-
-@Composable
-fun SettingsScreen(store: Store, go: (Screen) -> Unit) = Page("Settings", go) {
-    val context = LocalContext.current
-    ThemeChoices(store)
-    Choices("Tile size", listOf("Small", "Medium", "Large"), store.tile) { store.tile = it }
-    Choices("Rotation", listOf("Automatic", "Portrait", "Landscape"), store.rotation) { store.rotation = it }
-    Button({ context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }) { Text("Choose Home app") }
-    OutlinedButton({ store.onboarded = false }) { Text("Replay introduction") }
-    Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -98,86 +85,25 @@ fun SafetyScreen(resumes: Int, go: (Screen) -> Unit) = Page("Safety and permissi
             )
         }) { Text("Open settings") }
     }
-    Text("Turn access off in the same screens at any time.")
-}
-
-@Composable
-fun FeaturesScreen(store: Store, resumes: Int, go: (Screen) -> Unit) = Page("Features", go) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var list by remember { mutableStateOf<List<ModuleInfo>>(emptyList()) }
-    var message by remember { mutableStateOf("Checking for modules...") }
-    var busy by remember { mutableStateOf(false) }
-    var attempt by remember { mutableStateOf(0) }
-    var changed by remember { mutableStateOf(0) }
-
-    LaunchedEffect(attempt) {
-        runCatching { withContext(Dispatchers.IO) { Modules.fetchList() } }
-            .onSuccess { list = it; message = "" }
-            .onFailure { message = it.message ?: "Could not load the module list" }
-    }
-
-    if (message.isNotEmpty()) Text(message)
-    OutlinedButton({ message = "Checking for modules..."; attempt++ }) { Text("Refresh") }
-
-    // An installed module stays manageable even when the list cannot be downloaded.
-    val shown = list.ifEmpty {
-        if (Modules.installed(context, Modules.TEST_ID) != null) {
-            listOf(ModuleInfo(Modules.TEST_ID, "Test module", "Checks that modules work.", "", 0, "", 0))
-        } else emptyList()
-    }
-
-    shown.forEach { module ->
-        val info = remember(resumes, module) { Modules.installed(context, module.id) }
-        val enabled = remember(changed, module) { store.moduleEnabled(module.id) }
-        val reply = remember(resumes, changed, module) {
-            if (info == null) "" else Modules.setState(context, module.id, store.moduleEnabled(module.id))
-        }
-        val update = info != null && module.versionCode > Modules.versionOf(info)
+    val extra = listOf(
+        Triple("Display over other apps", "Needed for the game sidebar.", Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+        Triple("Change system settings", "Needed only to set brightness for a game.", Settings.ACTION_MANAGE_WRITE_SETTINGS),
+        Triple("Do Not Disturb access", "Needed only to silence notifications during a game.", Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
+    )
+    extra.forEach { (title, why, action) ->
         Panel {
-            Text(module.name, fontWeight = FontWeight.Bold)
-            Text(module.description)
-            if (module.size > 0) Text("Download size: %.2f MB".format(module.size / 1_048_576.0))
-            Text(
-                "Status: " + when {
-                    info == null -> "Not downloaded"
-                    !enabled -> "Disabled"
-                    update -> "Update available"
-                    else -> "Enabled"
-                },
-            )
-            if (reply.isNotEmpty()) Text("Module says: $reply", style = MaterialTheme.typography.bodySmall)
-            if (info == null || update) {
-                Button(
-                    enabled = !busy,
-                    onClick = {
-                        busy = true
-                        message = "Downloading..."
-                        scope.launch {
-                            runCatching {
-                                withContext(Dispatchers.IO) { Modules.install(context, Modules.download(context, module)) }
-                            }
-                                .onSuccess { message = "" }
-                                .onFailure { message = it.message ?: "Install failed" }
-                            busy = false
-                        }
-                    },
-                ) { Text(if (update) "Update" else "Download and install") }
-            }
-            if (info != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ store.setModuleEnabled(module.id, !enabled); changed++ }) {
-                        Text(if (enabled) "Disable" else "Enable")
-                    }
-                    OutlinedButton({ Modules.uninstall(context, module.id) }) { Text("Uninstall") }
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(why)
+            Button({
+                val intent = Intent(action)
+                if (action != Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) {
+                    intent.data = Uri.parse("package:${context.packageName}")
                 }
-                Text(
-                    "Uninstalling deletes the module and its own data. GameCore settings stay.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+                context.startActivity(intent)
+            }) { Text("Open settings") }
         }
     }
+    Text("Turn access off in the same screens at any time.")
 }
 
 @Composable
