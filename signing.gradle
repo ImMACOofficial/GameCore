@@ -1,0 +1,18 @@
+android {
+    def keyFile = System.getenv("KEYSTORE_FILE")
+    if (keyFile) {
+        signingConfigs {
+            gamecore {
+                storeFile new File(keyFile)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig keyFile ? signingConfigs.gamecore : signingConfigs.debug
+        }
+    }
+}
