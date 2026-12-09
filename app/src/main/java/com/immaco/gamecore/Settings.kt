@@ -64,6 +64,7 @@ fun SettingsScreen(store: Store, go: (Screen) -> Unit) {
         when (section) {
             "Appearance" -> {
                 ThemeChoices(store)
+                AnimationChoices(store)
                 Choices("Tile size", listOf("Small", "Medium", "Large"), store.tile) { store.tile = it }
             }
             "Screen layout" -> {
@@ -80,6 +81,7 @@ fun SettingsScreen(store: Store, go: (Screen) -> Unit) {
                 LaunchChoices(value, change)
                 Toggle("Ask before each launch", value.ask) { change(value.copy(ask = it)) }
             }
+            "Sidebar size and position" -> SidebarChoices()
             "About" -> {
                 Text("GameCore beta, version ${BuildConfig.VERSION_NAME}")
                 Text("No account, ads or analytics. Your library stays on this phone.")
@@ -88,6 +90,7 @@ fun SettingsScreen(store: Store, go: (Screen) -> Unit) {
                 Line(Icons.Default.Star, "Appearance and animations") { section = "Appearance" }
                 Line(AppsGlyph, "Screen layout") { section = "Screen layout" }
                 Line(Icons.Default.PlayArrow, "Game defaults and sidebar") { section = "Game defaults and sidebar" }
+                Line(AppsGlyph, "Sidebar size and position") { section = "Sidebar size and position" }
                 Line(DownloadGlyph, "Downloads and features") { go(Screen.FEATURES) }
                 Line(Icons.Default.Lock, "Safety and permissions") { go(Screen.SAFETY) }
                 Line(Icons.Default.Build, "Input tester") { go(Screen.TESTER) }
@@ -98,7 +101,7 @@ fun SettingsScreen(store: Store, go: (Screen) -> Unit) {
                 if (memory.isNotEmpty()) Text(memory)
                 Line(Icons.Default.Home, "Choose Home app") { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
                 Line(AndroidGlyph, "Android settings") { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
-                Line(Icons.Default.Refresh, "Replay introduction") { store.onboarded = false }
+                Line(Icons.Default.Refresh, "Replay introduction and tour") { store.onboarded = false }
                 Line(Icons.Default.Info, "About") { section = "About" }
             }
         }
