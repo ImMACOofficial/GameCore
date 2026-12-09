@@ -11,6 +11,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,6 +40,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
@@ -174,8 +176,19 @@ private fun Tile(app: AppEntry, store: Store, selected: Boolean, size: Int, sele
     val data = store.game(app.pkg)
     val side by animateDpAsState((if (selected) size + 24 else size).dp, tween(animationMillis(store)), label = "tile")
     val cover = remember(data.cover) { picture(data.cover) }
+    val level = motionLevel(store)
+    val tilt by animateFloatAsState(if (selected && level >= 3) 1f else 0f, tween(animationMillis(store) * 2), label = "tilt")
     Box(
-        Modifier.size(side).clip(TechShape).background(Color(0xCC181D2E))
+        Modifier
+            .graphicsLayer {
+                rotationY = tilt * if (level == 4) -22f else -12f
+                rotationX = tilt * if (level == 4) 10f else 5f
+                cameraDistance = 8f * density
+                shadowElevation = tilt * 24.dp.toPx()
+                shape = TechShape
+                spotShadowColor = store.accentColor
+            }
+            .size(side).clip(TechShape).background(Color(0xCC181D2E))
             .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color(0x33FFFFFF), TechShape)
             .onFocusChanged { if (it.isFocused) select() }
             .clickable { if (selected) open() else select() },
@@ -267,7 +280,7 @@ fun HomeScreen(store: Store, apps: List<AppEntry>, resumes: Int, go: (Screen) ->
     val current = shown.firstOrNull { it.pkg == selected } ?: shown.firstOrNull()
     val categories = library.map { store.game(it.pkg).category }.filter { it.isNotBlank() }.distinct().sorted()
     fun play(app: AppEntry) {
-        if (LaunchSettings.load(context, app.pkg).ask) launching = app else startGame(context, store, app.pkg)
+        if (LaunchSettings.load(context, app.pkg).ask) launching = app else playGame(context, store, app)
     }
     val filters: @Composable () -> Unit = {
         if (searching) {
