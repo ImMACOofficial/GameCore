@@ -47,7 +47,14 @@ data class LaunchSettings(
     }
 }
 
-fun startGame(context: Context, store: Store, pkg: String) {
+/** Plays the chosen start animation, then opens the game. */
+fun playGame(context: Context, store: Store, app: AppEntry) {
+    LaunchFx.request = LaunchFx.Request(app, store.game(app.pkg).name.ifBlank { app.label }) {
+        startGame(context, store, app.pkg)
+    }
+}
+
+private fun startGame(context: Context, store: Store, pkg: String) {
     val settings = LaunchSettings.load(context, pkg)
     if (settings.volume >= 0) {
         val audio = context.getSystemService(AudioManager::class.java)
@@ -126,7 +133,7 @@ fun LaunchDialog(app: AppEntry, store: Store, close: () -> Unit) {
             Button({
                 value.save(context, app.pkg)
                 close()
-                startGame(context, store, app.pkg)
+                playGame(context, store, app)
             }, shape = TechShape) { Text("START") }
         },
         dismissButton = { TextButton(close) { Text("Cancel") } },
