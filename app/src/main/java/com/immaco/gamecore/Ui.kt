@@ -16,7 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,27 +41,72 @@ val DownloadGlyph = glyph("M11,3h2v10l4,-4 1.4,1.4L12,16.8 5.6,10.4 7,9l4,4z M5,
 val AndroidGlyph = glyph("M7,10h10v8H7z M7,9c0,-6 10,-6 10,0z M4,10h2v6H4z M18,10h2v6h-2z M9,18h2v4H9z M13,18h2v4h-2z")
 val AppsGlyph = glyph("M4,4h4v4H4z M10,4h4v4h-4z M16,4h4v4h-4z M4,10h4v4H4z M10,10h4v4h-4z M16,10h4v4h-4z M4,16h4v4H4z M10,16h4v4h-4z M16,16h4v4h-4z")
 
-/** Animation length in ms; the system "remove animations" setting always wins. */
+val Speeds = listOf("Slow", "Normal", "Fast")
+
+/** Multiplier for durations. Speed is separate from how rich the animations are. */
+fun speedFactor(store: Store) = listOf(1.6f, 1f, 0.6f)[store.speed]
+
+/** The animation level in force; the system "remove animations" setting always wins. */
 @Composable
-fun animationMillis(store: Store): Int {
+fun motionLevel(store: Store): Int {
     val scale = Settings.Global.getFloat(LocalContext.current.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-    return if (scale == 0f) 0 else listOf(0, 120, 220, 340, 480)[store.animation]
+    return if (scale == 0f) 0 else store.animation
 }
 
-/** Dark grid with a moving light sweep. Still when animations are off. */
+/** Length of a transition in ms. */
+@Composable
+fun animationMillis(store: Store): Int = if (motionLevel(store) == 0) 0 else (260 * speedFactor(store)).toInt()
+
+/** Seconds of animation at normal speed. Read it while drawing so only the drawing repeats. */
+@Composable
+fun sceneTime(store: Store): State<Float> {
+    val moving = motionLevel(store) > 0
+    val rate by rememberUpdatedState(1f / speedFactor(store))
+    val time = remember { mutableStateOf(0f) }
+    LaunchedEffect(moving) {
+        var last = withFrameMillis { it }
+        while (moving) {
+            withFrameMillis {
+                time.value += (it - last) / 1000f * rate
+                last = it
+            }
+        }
+    }
+    return time
+}
+
+/** Brings a screen in: a fade when small, a zoom at medium, a 3D swing with shadow above that. */
+@Composable
+fun Entrance(store: Store, modifier: Modifier, content: @Composable () -> Unit) {
+    val level = motionLevel(store)
+    val progress = remember { Animatable(if (level == 0) 1f else 0f) }
+    val millis = animationMillis(store)
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(millis * 2, easing = FastOutSlowInEasing)) }
+    Box(
+        modifier.graphicsLayer {
+            val left = 1f - progress.value
+            alpha = progress.value
+            if (level >= 2) {
+                scaleX = 1f - 0.08f * left
+                scaleY = 1f - 0.08f * left
+            }
+            if (level >= 3) {
+                rotationY = left * if (level == 4) 70f else 35f
+                translationX = left * size.width * 0.25f
+                cameraDistance = 12f * density
+            }
+        },
+    ) { content() }
+}
+
+/** Dark grid with scenery that grows with the animation level. */
 @Composable
 private fun TechBackdrop(store: Store) {
-    val accent = Accents[store.accent].second
-    val base = if (store.black) Color.Black else Color(0xFF0A0C14)
-    var sweep = 0.35f
-    if (animationMillis(store) > 0) {
-        val moving by rememberInfiniteTransition(label = "bg").animateFloat(
-            0f, 1f,
-            infiniteRepeatable(tween(14000 - store.animation * 2200, easing = LinearEasing)),
-            label = "sweep",
-        )
-        sweep = moving
-    }
+    val level = motionLevel(store)
+    val accent = store.accentColor
+    val effect = store.effectColor
+    val base = if (store.black) Color.Black else store.pack?.base ?: Color(0xFF0A0C14)
+    val time = sceneTime(store)
     Canvas(Modifier.fillMaxSize().background(base)) {
         val step = 48.dp.toPx()
         var x = 0f
@@ -74,25 +119,19 @@ private fun TechBackdrop(store: Store) {
             drawLine(Color.White.copy(alpha = 0.035f), Offset(0f, y), Offset(size.width, y))
             y += step
         }
-        val centre = sweep * (size.width + size.height) - size.height / 2
-        drawRect(
-            Brush.linearGradient(
-                listOf(Color.Transparent, accent.copy(alpha = 0.14f), Color.Transparent),
-                start = Offset(centre - 400f, 0f), end = Offset(centre + 400f, 500f),
-            ),
-        )
+        scenery(level, time.value, accent, effect)
     }
 }
 
 @Composable
 fun GameCoreTheme(store: Store, content: @Composable () -> Unit) {
     val colors = darkColorScheme(
-        primary = Accents[store.accent].second,
+        primary = store.accentColor,
         onPrimary = Color.White,
         background = Color(0xFF0A0C14),
         surface = Color(0xFF121624),
         surfaceVariant = Color(0xFF181D2E),
-        secondaryContainer = Accents[store.accent].second.copy(alpha = 0.35f),
+        secondaryContainer = store.accentColor.copy(alpha = 0.35f),
     )
     MaterialTheme(colorScheme = colors) {
         Box(Modifier.fillMaxSize()) {
