@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import org.json.JSONObject
 
 data class GameData(
@@ -21,6 +22,7 @@ data class GameData(
 
 /** All settings and library edits. Kept on the phone only. */
 class Store(context: Context) {
+    private val app = context.applicationContext
     private val prefs = context.getSharedPreferences("gamecore", Context.MODE_PRIVATE)
 
     var games by mutableStateOf(loadGames())
@@ -31,11 +33,15 @@ class Store(context: Context) {
     private var _tile by mutableStateOf(prefs.getInt("tile", 1))
     private var _animation by mutableStateOf(prefs.getInt("animation", 2))
     private var _rotation by mutableStateOf(prefs.getInt("rotation", 0))
-    private var _onboarded by mutableStateOf(prefs.getBoolean("onboarded", false))
+    private var _onboarded by mutableStateOf(prefs.getBoolean("intro2", false))
 
     var accent: Int
         get() = _accent
-        set(v) { _accent = v; prefs.edit().putInt("accent", v).apply() }
+        set(v) {
+            _accent = v
+            prefs.edit().putInt("accent", v).apply()
+            usePack("")
+        }
     var black: Boolean
         get() = _black
         set(v) { _black = v; prefs.edit().putBoolean("black", v).apply() }
@@ -50,7 +56,7 @@ class Store(context: Context) {
         set(v) { _rotation = v; prefs.edit().putInt("rotation", v).apply() }
     var onboarded: Boolean
         get() = _onboarded
-        set(v) { _onboarded = v; prefs.edit().putBoolean("onboarded", v).apply() }
+        set(v) { _onboarded = v; prefs.edit().putBoolean("intro2", v).apply() }
 
     fun game(pkg: String) = games[pkg] ?: GameData(pkg)
 
@@ -66,8 +72,27 @@ class Store(context: Context) {
         prefs.edit().putString("games", root.toString()).apply()
     }
 
-    fun moduleEnabled(id: String) = prefs.getBoolean("module_$id", true)
-    fun setModuleEnabled(id: String, on: Boolean) = prefs.edit().putBoolean("module_$id", on).apply()
+    /** The downloaded look in use, if any. */
+    var pack by mutableStateOf(Packs.load(app, prefs.getString("pack", "") ?: ""))
+        private set
+
+    fun usePack(id: String) {
+        pack = Packs.load(app, id)
+        prefs.edit().putString("pack", id).apply()
+    }
+
+    val accentColor get() = pack?.accent ?: Accents[accent].second
+    val effectColor get() = pack?.effect ?: Color.White
+
+    private var _speed by mutableStateOf(prefs.getInt("speed", 1))
+    private var _launchStyle by mutableStateOf(prefs.getInt("launchStyle", 1))
+
+    var speed: Int
+        get() = _speed
+        set(v) { _speed = v; prefs.edit().putInt("speed", v).apply() }
+    var launchStyle: Int
+        get() = _launchStyle
+        set(v) { _launchStyle = v; prefs.edit().putInt("launchStyle", v).apply() }
 
     private fun loadGames(): Map<String, GameData> = runCatching {
         val root = JSONObject(prefs.getString("games", "{}")!!)
