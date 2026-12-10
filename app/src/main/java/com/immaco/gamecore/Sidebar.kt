@@ -241,7 +241,7 @@ class SidebarService : Service() {
         handle = tab
     }
 
-    private fun label(text: String, size: Float = 13f) = TextView(this).apply {
+    private fun label(text: String, size: Float = 11f) = TextView(this).apply {
         this.text = text
         textSize = size
         setTextColor(Color.WHITE)
@@ -250,7 +250,7 @@ class SidebarService : Service() {
 
     private fun button(text: String, on: Boolean, click: (TextView) -> Unit) = label(text).apply {
         gravity = Gravity.CENTER
-        setPadding(dp(6), dp(11), dp(6), dp(11))
+        setPadding(dp(4), dp(8), dp(4), dp(8))
         background = box(if (on) tint(150) else Color.argb(60, 255, 255, 255), accent)
         setOnClickListener { click(this) }
     }
@@ -314,13 +314,13 @@ class SidebarService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(14))
         }
-        val ram = Gauge(this, "RAM USED", accent)
-        val temp = Gauge(this, "BATTERY TEMP", accent)
+        val ram = Gauge(this, "RAM", accent)
+        val temp = Gauge(this, "TEMP", accent)
         ramGauge = ram
         tempGauge = temp
         content.addView(LinearLayout(this).apply {
-            addView(ram, LinearLayout.LayoutParams(0, dp(120), 1f))
-            addView(temp, LinearLayout.LayoutParams(0, dp(120), 1f))
+            addView(ram, LinearLayout.LayoutParams(0, dp(96), 1f))
+            addView(temp, LinearLayout.LayoutParams(0, dp(96), 1f))
         })
 
         graphs.clear()
@@ -331,7 +331,7 @@ class SidebarService : Service() {
                 Triple(value.ram, "RAM", "%"), Triple(value.cpu, "CPU CLOCK", "MHz"),
                 Triple(value.ping, "PING 1.1.1.1", "ms"), Triple(value.temp, "BATTERY TEMP", "C"),
             ).forEach { (on, name, unit) ->
-                if (on) holder.addView(graphs.getOrPut(name) { Graph(this, name, unit, accent) }, LinearLayout.LayoutParams(-1, dp(64)))
+                if (on) holder.addView(graphs.getOrPut(name) { Graph(this, name, unit, accent) }, LinearLayout.LayoutParams(-1, dp(48)))
             }
         }
         fun chip(name: String, on: Boolean, apply: (Boolean) -> LaunchSettings): TextView {
@@ -392,6 +392,35 @@ class SidebarService : Service() {
             button("HIDE", false) { hidePanel() },
             button("TURN OFF", false) { stopSelf() },
         ))
+
+        fun go(intent: Intent) {
+            hidePanel()
+            runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+        fun locked() = Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1) == 0
+        // Android settings as tiles, right under the readings.
+        val tiles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tiles.addView(row(
+            button("◔\nWi-Fi", false) {
+                go(Intent(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS))
+            },
+            button("ᛒ\nBluetooth", false) { go(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+            button("⟳\nRotation", locked()) {
+                if (!Settings.System.canWrite(this)) {
+                    note.text = "Allow system settings in GameCore > Safety"
+                } else {
+                    if (oldRotation == null) oldRotation = if (locked()) 0 else 1
+                    Settings.System.putInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (locked()) 1 else 0)
+                    it.background = box(if (locked()) tint(150) else Color.argb(60, 255, 255, 255), accent)
+                }
+            },
+        ))
+        tiles.addView(row(
+            button("♫\nSound", false) { go(Intent(Settings.ACTION_SOUND_SETTINGS)) },
+            button("☀\nDisplay", false) { go(Intent(Settings.ACTION_DISPLAY_SETTINGS)) },
+            button("⚙\nAndroid", false) { go(Intent(Settings.ACTION_SETTINGS)) },
+        ))
+        content.addView(tiles, 1)
 
         val scroll = ScrollView(this)
         scroll.addView(content)

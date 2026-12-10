@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 
 /** Per-game choices made before launch. The sidebar reads and updates the same values. */
@@ -63,6 +64,7 @@ private fun startGame(context: Context, store: Store, pkg: String) {
     }
     if (settings.sidebar && Settings.canDrawOverlays(context)) SidebarService.start(context, pkg)
     launchGame(context, store, pkg)
+    Splash.show(context, store.accentColor.toArgb())
 }
 
 @Composable

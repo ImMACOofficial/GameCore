@@ -4,10 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
@@ -22,7 +21,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,10 +92,10 @@ fun Onboarding(store: Store, done: (Screen) -> Unit) {
         Step(AppsGlyph, "Apps", "APPS at the top, or the grid tile, shows every app. Add any game Android missed."),
         Step(Icons.Default.PlayArrow, "Play", "Tap a tile to select it, then PLAY. You can choose that game's settings before it starts."),
         Step(Icons.Default.MoreVert, "Game options", "The three dots rename a game, set its cover and background, or remove it from the library."),
-        Step(DownloadGlyph, "Downloads", "Feature packs add new looks. Download, then open Installed and press Use. They are files inside GameCore, never separate apps."),
-        Step(AndroidGlyph, "Android settings", "The robot opens your phone's own settings."),
-        Step(Icons.Default.GearIcon, "GameCore settings", "Animations, layout, sidebar size, permissions and the input tester. You can replay this tour there."),
-        Step(Icons.Default.Person, "Player badge", "Tap the letter in the corner to set your player name."),
+        Step(DownloadGlyph, "Downloads", "Feature packs add new looks. Download one and GameCore uses it straight away. They are files inside GameCore, never separate apps."),
+        Step(AndroidGlyph, "Android settings", "The Android tile next to your games opens your phone's settings."),
+        Step(Icons.Default.GearIcon, "GameCore settings", "The Settings tile: wallpaper, music, animations, sidebar, permissions and the input tester. You can replay this tour there."),
+        Step(Icons.Default.Person, "Player badge", "Tap the letter in the corner for your name, picture, playtime and stats."),
         Step(Icons.Default.Home, "Home app", "To make GameCore your Home screen, choose it in Settings, then Choose Home app."),
         Step(Icons.Default.Lock, "Your privacy", "No account, ads or analytics. Permissions are asked only for the features that need them."),
     )
@@ -105,7 +108,7 @@ fun Onboarding(store: Store, done: (Screen) -> Unit) {
     }
     if (index > 0) BackHandler { index-- }
 
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (index < setup.size) "SETUP ${index + 1} / ${setup.size}" else "TOUR ${index - setup.size + 1} / ${tour.size}",
@@ -114,20 +117,38 @@ fun Onboarding(store: Store, done: (Screen) -> Unit) {
             TextButton({ finish(Screen.HOME) }) { Text("Skip") }
         }
         LinearProgressIndicator(progress = { (index + 1f) / steps.size }, modifier = Modifier.fillMaxWidth())
+        val wide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val heading: @Composable () -> Unit = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Emblem(store, step.icon)
+                Text(
+                    step.title.uppercase(), style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                )
+                Typed(store, step.text)
+            }
+        }
         key(index) {
             Entrance(store, Modifier.weight(1f).fillMaxWidth()) {
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Emblem(store, step.icon)
-                    Text(
-                        step.title.uppercase(), style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
-                    )
-                    Typed(store, step.text)
-                    step.control?.let { control -> Panel { control() } }
+                FitHeight(Modifier.fillMaxSize().padding(vertical = 6.dp)) {
+                    val control = step.control
+                    if (wide && control != null) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.weight(1f)) { heading() }
+                            Box(Modifier.weight(1f)) { Panel { control() } }
+                        }
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            heading()
+                            control?.let { Panel { it() } }
+                        }
+                    }
                 }
             }
         }
@@ -141,6 +162,31 @@ fun Onboarding(store: Store, done: (Screen) -> Unit) {
     }
 }
 
+/** Shows everything at once: content taller than the space is scaled down instead of scrolled. */
+@Composable
+private fun FitHeight(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val placeable = measurables.first().measure(
+            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+        )
+        val scale = if (placeable.height > constraints.maxHeight) {
+            constraints.maxHeight.toFloat() / placeable.height
+        } else {
+            1f
+        }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeable.placeWithLayer(
+                (constraints.maxWidth - placeable.width) / 2,
+                ((constraints.maxHeight - placeable.height) / 2).coerceAtLeast(0),
+            ) {
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0.5f, 0f)
+            }
+        }
+    }
+}
+
 /** The step's icon, circled by 3D cubes on the higher animation levels. */
 @Composable
 private fun Emblem(store: Store, icon: ImageVector) {
@@ -148,7 +194,7 @@ private fun Emblem(store: Store, icon: ImageVector) {
     val time = sceneTime(store)
     val accent = store.accentColor
     val effect = store.effectColor
-    Box(Modifier.size(150.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             if (level >= 3) {
                 val count = if (level == 4) 6 else 3
@@ -159,7 +205,7 @@ private fun Emblem(store: Store, icon: ImageVector) {
                 }
             }
         }
-        Icon(icon, null, Modifier.size(64.dp), tint = accent)
+        Icon(icon, null, Modifier.size(40.dp), tint = accent)
     }
 }
 

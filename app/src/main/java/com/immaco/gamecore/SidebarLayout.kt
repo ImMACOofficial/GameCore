@@ -11,12 +11,12 @@ class SidebarLayout(context: Context) {
 
     /** Panel width in dp. */
     var width: Int
-        get() = prefs.getInt("width", 300)
+        get() = prefs.getInt("width", 260)
         set(v) = prefs.edit().putInt("width", v).apply()
 
     /** Panel height as a percentage of the screen. */
     var height: Int
-        get() = prefs.getInt("height", 100)
+        get() = prefs.getInt("height", 92)
         set(v) = prefs.edit().putInt("height", v).apply()
     var opacity: Int
         get() = prefs.getInt("opacity", 92)
@@ -40,7 +40,7 @@ class SidebarLayout(context: Context) {
         get() = prefs.getFloat("x", -1f)
         set(v) = prefs.edit().putFloat("x", v).apply()
     var y: Float
-        get() = prefs.getFloat("y", 0f)
+        get() = prefs.getFloat("y", 0.5f)
         set(v) = prefs.edit().putFloat("y", v).apply()
 
     fun reset() = prefs.edit().clear().apply()

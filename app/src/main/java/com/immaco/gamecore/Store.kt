@@ -85,7 +85,7 @@ class Store(context: Context) {
     val effectColor get() = pack?.effect ?: Color.White
 
     private var _speed by mutableStateOf(prefs.getInt("speed", 1))
-    private var _launchStyle by mutableStateOf(prefs.getInt("launchStyle", 1))
+    private var _launchStyle by mutableStateOf(prefs.getInt("launchStyle", 3))
 
     var speed: Int
         get() = _speed
@@ -93,6 +93,13 @@ class Store(context: Context) {
     var launchStyle: Int
         get() = _launchStyle
         set(v) { _launchStyle = v; prefs.edit().putInt("launchStyle", v).apply() }
+
+    private var _wallpaper by mutableStateOf(prefs.getInt("wallpaper", 0))
+    /** 0 GameCore background, 1 picture or GIF, 2 video. */
+    var wallpaper: Int
+        get() = _wallpaper
+        set(v) { _wallpaper = v; prefs.edit().putInt("wallpaper", v).apply() }
+    var wallpaperVersion by mutableStateOf(0)
 
     private fun loadGames(): Map<String, GameData> = runCatching {
         val root = JSONObject(prefs.getString("games", "{}")!!)

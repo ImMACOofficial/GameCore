@@ -82,12 +82,16 @@ fun SettingsScreen(store: Store, go: (Screen) -> Unit) {
                 Toggle("Ask before each launch", value.ask) { change(value.copy(ask = it)) }
             }
             "Sidebar size and position" -> SidebarChoices()
+            "Wallpaper" -> WallpaperChoices(store)
+            "Background music" -> MusicChoices()
             "About" -> {
                 Text("GameCore beta, version ${BuildConfig.VERSION_NAME}")
                 Text("No account, ads or analytics. Your library stays on this phone.")
             }
             else -> {
                 Line(Icons.Default.Star, "Appearance and animations") { section = "Appearance" }
+                Line(Icons.Default.Star, "Wallpaper") { section = "Wallpaper" }
+                Line(Icons.Default.PlayArrow, "Background music") { section = "Background music" }
                 Line(AppsGlyph, "Screen layout") { section = "Screen layout" }
                 Line(Icons.Default.PlayArrow, "Game defaults and sidebar") { section = "Game defaults and sidebar" }
                 Line(AppsGlyph, "Sidebar size and position") { section = "Sidebar size and position" }

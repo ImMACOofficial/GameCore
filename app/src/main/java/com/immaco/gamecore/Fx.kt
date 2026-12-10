@@ -21,6 +21,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import android.graphics.Bitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -94,6 +99,52 @@ fun DrawScope.cube(centre: Offset, half: Float, ax: Float, ay: Float, color: Col
 private fun DrawScope.glow(centre: Offset, radius: Float, color: Color, alpha: Float) {
     if (radius <= 0f) return
     drawCircle(Brush.radialGradient(listOf(color.copy(alpha = alpha), Color.Transparent), centre, radius), radius, centre)
+}
+
+/** A box with the game's icon on every side. */
+private fun DrawScope.iconCube(icon: Bitmap, centre: Offset, half: Float, ax: Float, ay: Float, accent: Color, alpha: Float) {
+    val points = Corners.map { turn(it, ax, ay) }
+    val screen = points.map {
+        val depth = 5f / (5f + it[2])
+        Offset(centre.x + it[0] * half * depth, centre.y + it[1] * half * depth)
+    }
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+    val matrix = android.graphics.Matrix()
+    val pad = icon.width * 0.22f
+    val source = floatArrayOf(
+        -pad, -pad, icon.width + pad, -pad, icon.width + pad, icon.height + pad, -pad, icon.height + pad,
+    )
+    drawIntoCanvas { canvas ->
+        Faces.sortedByDescending { face -> face.sumOf { points[it][2].toDouble() } }.forEach { face ->
+            val a = screen[face[0]]
+            val b = screen[face[1]]
+            val c = screen[face[2]]
+            // Only sides turned toward the viewer are drawn.
+            if ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) <= 0f) return@forEach
+            val nz = face.sumOf { points[it][2].toDouble() }.toFloat() / 4
+            val light = (-nz).coerceIn(0f, 1f)
+            val target = FloatArray(8)
+            face.forEachIndexed { i, corner ->
+                target[i * 2] = screen[corner].x
+                target[i * 2 + 1] = screen[corner].y
+            }
+            val path = android.graphics.Path().apply {
+                moveTo(target[0], target[1])
+                for (i in 1..3) lineTo(target[i * 2], target[i * 2 + 1])
+                close()
+            }
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = lerp(Color.Black, accent, 0.18f + 0.32f * light).copy(alpha = alpha).toArgb()
+            canvas.nativeCanvas.drawPath(path, paint)
+            matrix.setPolyToPoly(source, 0, target, 0, 4)
+            paint.alpha = (alpha * 255).toInt()
+            canvas.nativeCanvas.drawBitmap(icon, matrix, paint)
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = 4f
+            paint.color = accent.copy(alpha = alpha).toArgb()
+            canvas.nativeCanvas.drawPath(path, paint)
+        }
+    }
 }
 
 /** The moving part of the app background. [time] is in seconds at normal speed. */
@@ -184,8 +235,6 @@ private fun DrawScope.launchScene(style: Int, level: Int, t: Float, accent: Colo
             )
         }
         3 -> {
-            val grow = unit * (0.1f + 0.12f * t)
-            cube(middle, grow, t * 5f, t * 7f, accent, shadowed = level >= 3)
             for (i in 0 until 4 * many) {
                 val angle = i * 2f * PI.toFloat() / (4 * many) + t * 4f
                 val orbit = unit * (0.42f - 0.1f * t)
@@ -237,6 +286,16 @@ fun LaunchOverlay(store: Store) {
     BackHandler { LaunchFx.request = null }
     val accent = store.accentColor
     val effect = store.effectColor
+    val context = LocalContext.current
+    val face = remember(request) {
+        val drawable = request.app?.icon ?: context.packageManager.getApplicationIcon(context.packageName)
+        val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        val old = drawable.copyBounds()
+        drawable.setBounds(0, 0, 256, 256)
+        drawable.draw(android.graphics.Canvas(bitmap))
+        drawable.bounds = old
+        bitmap
+    }
     val shake = if (level == 4 && t > 0.6f) sin(t * 140f) * 10f * (t - 0.6f) else 0f
     Box(
         Modifier.fillMaxSize().background(Color(0xFF05060A))
@@ -245,7 +304,17 @@ fun LaunchOverlay(store: Store) {
             .graphicsLayer { translationX = shake * density },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxSize()) { launchScene(style, level, t, accent, effect) }
+        Canvas(Modifier.fillMaxSize()) {
+            launchScene(style, level, t, accent, effect)
+            if (style == 3) {
+                // Spin in, settle facing the player, then rush forward into the game.
+                val settle = (t / 0.72f).coerceAtMost(1f)
+                val left = (1f - settle) * (1f - settle) * (1f - settle)
+                val rush = ((t - 0.72f) / 0.28f).coerceIn(0f, 1f)
+                val half = size.minDimension * (0.1f + 0.1f * settle + 1.1f * rush * rush)
+                iconCube(face, center, half, left * 2.4f, left * 7.8f, accent, 1f - rush * rush)
+            }
+        }
         val icon = Modifier.size(112.dp).graphicsLayer {
             val rise = (t * 2.5f).coerceAtMost(1f)
             alpha = rise
@@ -256,13 +325,10 @@ fun LaunchOverlay(store: Store) {
                 rotationY = (1f - t) * (1f - t) * 720f
                 cameraDistance = 10f * density
             }
-            // The icon sits on top of the cube, so keep it small there.
-            if (style == 3 && level >= 2) {
-                scaleX = grow * 0.5f
-                scaleY = grow * 0.5f
-            }
         }
-        if (request.app != null) AppIcon(request.app, icon) else Icon(Icons.Default.PlayArrow, null, icon)
+        if (style != 3) {
+            if (request.app != null) AppIcon(request.app, icon) else Icon(Icons.Default.PlayArrow, null, icon)
+        }
         Column(
             Modifier.align(Alignment.BottomCenter).padding(40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

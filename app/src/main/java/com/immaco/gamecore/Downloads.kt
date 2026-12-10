@@ -47,7 +47,7 @@ private object Active {
     var finished by mutableStateOf(0)
     val errors = mutableStateListOf<String>()
 
-    fun start(context: Context, info: PackInfo) {
+    fun start(context: Context, info: PackInfo, store: Store) {
         if (id.isNotEmpty()) return
         if (!online(context)) {
             errors.add(0, "${info.name}: $OFFLINE")
@@ -57,6 +57,7 @@ private object Active {
         done = 0
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { Packs.download(context, info) { done = it } } }
+                .onSuccess { store.usePack(info.id) }
                 .onFailure {
                     // Our own safety checks explain themselves; network errors get plain wording.
                     val text = if (it is IllegalStateException || it is IllegalArgumentException) it.message else friendly(context)
@@ -120,7 +121,7 @@ fun FeaturesScreen(store: Store, go: (Screen) -> Unit) {
                                 fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
                             )
                         } else {
-                            Button({ Active.start(context.applicationContext, info) }, shape = TechShape) {
+                            Button({ Active.start(context.applicationContext, info, store) }, shape = TechShape) {
                                 Text("Download %.1f KB".format(info.size / 1024.0))
                             }
                         }

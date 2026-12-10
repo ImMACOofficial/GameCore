@@ -21,7 +21,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -75,25 +78,23 @@ fun sceneTime(store: Store): State<Float> {
     return time
 }
 
-/** Brings a screen in: a fade when small, a zoom at medium, a 3D swing with shadow above that. */
+val Smooth = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+/** Brings a step in: fade, a small rise and a slight zoom. */
 @Composable
 fun Entrance(store: Store, modifier: Modifier, content: @Composable () -> Unit) {
     val level = motionLevel(store)
     val progress = remember { Animatable(if (level == 0) 1f else 0f) }
     val millis = animationMillis(store)
-    LaunchedEffect(Unit) { progress.animateTo(1f, tween(millis * 2, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(millis * 2, easing = Smooth)) }
     Box(
         modifier.graphicsLayer {
             val left = 1f - progress.value
             alpha = progress.value
             if (level >= 2) {
-                scaleX = 1f - 0.08f * left
-                scaleY = 1f - 0.08f * left
-            }
-            if (level >= 3) {
-                rotationY = left * if (level == 4) 70f else 35f
-                translationX = left * size.width * 0.25f
-                cameraDistance = 12f * density
+                scaleX = 1f - 0.04f * left
+                scaleY = 1f - 0.04f * left
+                translationY = left * 24.dp.toPx()
             }
         },
     ) { content() }
@@ -133,10 +134,18 @@ fun GameCoreTheme(store: Store, content: @Composable () -> Unit) {
         surfaceVariant = Color(0xFF181D2E),
         secondaryContainer = store.accentColor.copy(alpha = 0.35f),
     )
+    // Console-style sizing: the whole interface is drawn smaller than Android's default.
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val shortSide = minOf(configuration.screenWidthDp, configuration.screenHeightDp)
+    val shrink = (shortSide / 480f).coerceIn(0.74f, 0.85f)
+    val compact = Density(density.density * shrink, density.fontScale)
     MaterialTheme(colorScheme = colors) {
-        Box(Modifier.fillMaxSize()) {
-            TechBackdrop(store)
-            CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
+        CompositionLocalProvider(LocalDensity provides compact, LocalContentColor provides Color.White) {
+            Box(Modifier.fillMaxSize()) {
+                if (store.wallpaper == 0) TechBackdrop(store) else Wallpaper(store)
+                content()
+            }
         }
     }
 }

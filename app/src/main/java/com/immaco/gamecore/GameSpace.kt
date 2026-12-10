@@ -234,7 +234,7 @@ class GameSpace(
     fun build(): View {
         val wide = metrics.widthPixels / metrics.density
         val tall = metrics.heightPixels / metrics.density
-        scale = minOf(1f, wide / 780f, tall / 360f) * layout.scale / 100f
+        scale = minOf(1f, wide / 780f, tall / 360f) * 0.86f * layout.scale / 100f
         val value = LaunchSettings.load(context, game)
         val root = FrameLayout(context)
         root.addView(Wings(context, accent, dp(256).toFloat(), layout.opacity), FrameLayout.LayoutParams(-1, -1))
@@ -394,6 +394,7 @@ class GameSpace(
         root.addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(8) })
 
         animateIn(root, tools, grid)
+        flipIn(switches)
         return root
     }
 
@@ -412,6 +413,20 @@ class GameSpace(
                 view.rotationY = from * if (level == 4) -80f else -45f
             }
             view.animate().translationX(0f).rotationY(0f).setDuration(millis * 2).start()
+        }
+    }
+
+    /** The setting tiles flip into place one after another. */
+    private fun flipIn(tiles: List<View>) {
+        val settings = context.getSharedPreferences("gamecore", Context.MODE_PRIVATE)
+        if (settings.getInt("animation", 2) < 2) return
+        val speed = listOf(1.6f, 1f, 0.6f)[settings.getInt("speed", 1)]
+        tiles.forEachIndexed { i, view ->
+            view.cameraDistance = 12000f * metrics.density
+            view.rotationX = -90f
+            view.alpha = 0f
+            view.animate().rotationX(0f).alpha(1f)
+                .setStartDelay((i * 55 * speed).toLong()).setDuration((300 * speed).toLong()).start()
         }
     }
 
