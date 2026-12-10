@@ -11,6 +11,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,6 +40,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
@@ -73,7 +76,7 @@ fun AppIcon(app: AppEntry, modifier: Modifier) {
     }
 }
 
-private fun picture(path: String) = if (path.isEmpty() || !File(path).exists()) null else {
+fun picture(path: String) = if (path.isEmpty() || !File(path).exists()) null else {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, bounds)
     var sample = 1
@@ -104,11 +107,10 @@ private fun Hero(app: AppEntry, version: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun TopBar(go: (Screen) -> Unit, portrait: Boolean, search: () -> Unit) {
+private fun TopBar(go: (Screen) -> Unit, search: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("profile", Context.MODE_PRIVATE) }
-    var name by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
-    var editName by remember { mutableStateOf(false) }
+    val name = remember { context.getSharedPreferences("profile", Context.MODE_PRIVATE).getString("name", "") ?: "" }
+    val avatar = remember { picture(avatarFile(context).path) }
     var time by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) {
@@ -116,56 +118,39 @@ private fun TopBar(go: (Screen) -> Unit, portrait: Boolean, search: () -> Unit) 
             delay(5000)
         }
     }
-    val tabs: @Composable RowScope.() -> Unit = {
-        Text("GAMES", fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
-        TextButton({ go(Screen.APPS) }) { Text("APPS", color = Color(0xFF9AA0B4)) }
-    }
-    val icons: @Composable RowScope.() -> Unit = {
-        IconButton(search) { Icon(Icons.Default.Search, "Search games") }
-        IconButton({ go(Screen.FEATURES) }) { Icon(DownloadGlyph, "Downloads") }
-        IconButton({ context.startActivity(Intent(Settings.ACTION_SETTINGS)) }) {
-            Icon(AndroidGlyph, "Android settings", Modifier.size(20.dp))
-        }
-        IconButton({ go(Screen.SETTINGS) }) { Icon(Icons.Default.GearIcon, "GameCore settings") }
-        Box(
-            Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary, TechShape).clickable { editName = true },
-            contentAlignment = Alignment.Center,
-        ) { Text(name.take(1).uppercase().ifEmpty { "P" }, fontWeight = FontWeight.Bold) }
-    }
-    if (portrait) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                tabs()
-                Spacer(Modifier.weight(1f))
-                Text(time, fontFamily = FontFamily.Monospace)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                icons()
-            }
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            tabs()
-            Spacer(Modifier.weight(1f))
-            icons()
-            Spacer(Modifier.width(16.dp))
-            Text(time, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
-        }
-    }
-    if (editName) {
-        var text by remember { mutableStateOf(name) }
-        AlertDialog(
-            onDismissRequest = { editName = false },
-            title = { Text("Player name") },
-            text = { OutlinedTextField(text, { text = it.take(20) }, singleLine = true) },
-            confirmButton = {
-                TextButton({
-                    name = text.trim()
-                    prefs.edit().putString("name", name).apply()
-                    editName = false
-                }) { Text("Save") }
-            },
+    Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("GAMES", fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleSmall)
+        Text(
+            "APPS", Modifier.clickable { go(Screen.APPS) }.padding(horizontal = 14.dp, vertical = 8.dp),
+            color = Color(0xFF9AA0B4), style = MaterialTheme.typography.titleSmall,
         )
+        Spacer(Modifier.weight(1f))
+        IconButton(search, Modifier.size(36.dp)) { Icon(Icons.Default.Search, "Search games", Modifier.size(18.dp)) }
+        IconButton({ go(Screen.FEATURES) }, Modifier.size(36.dp)) { Icon(DownloadGlyph, "Downloads", Modifier.size(18.dp)) }
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier.size(28.dp).clip(TechShape).background(MaterialTheme.colorScheme.primary).clickable { go(Screen.PROFILE) },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (avatar != null) Image(avatar, "Profile", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Text(name.take(1).uppercase().ifEmpty { "P" }, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(time, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** Settings and apps sit in the same row as the games and open with one tap. */
+@Composable
+private fun SystemTile(icon: ImageVector, label: String, size: Int, open: () -> Unit) {
+    Column(
+        Modifier.size(size.dp).clip(TechShape).background(Color(0xCC181D2E))
+            .border(1.dp, Color(0x33FFFFFF), TechShape).clickable(onClick = open),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, label, Modifier.size((size * 0.38f).dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 
@@ -174,8 +159,19 @@ private fun Tile(app: AppEntry, store: Store, selected: Boolean, size: Int, sele
     val data = store.game(app.pkg)
     val side by animateDpAsState((if (selected) size + 24 else size).dp, tween(animationMillis(store)), label = "tile")
     val cover = remember(data.cover) { picture(data.cover) }
+    val level = motionLevel(store)
+    val tilt by animateFloatAsState(if (selected && level >= 3) 1f else 0f, tween(animationMillis(store) * 2), label = "tilt")
     Box(
-        Modifier.size(side).clip(TechShape).background(Color(0xCC181D2E))
+        Modifier
+            .graphicsLayer {
+                rotationY = tilt * if (level == 4) -22f else -12f
+                rotationX = tilt * if (level == 4) 10f else 5f
+                cameraDistance = 8f * density
+                shadowElevation = tilt * 24.dp.toPx()
+                shape = TechShape
+                spotShadowColor = store.accentColor
+            }
+            .size(side).clip(TechShape).background(Color(0xCC181D2E))
             .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color(0x33FFFFFF), TechShape)
             .onFocusChanged { if (it.isFocused) select() }
             .clickable { if (selected) open() else select() },
@@ -192,8 +188,8 @@ private fun Info(app: AppEntry, store: Store, time: Long?, play: () -> Unit, edi
     var menu by remember { mutableStateOf(false) }
     Text(
         data.name.ifBlank { app.label }.uppercase(),
-        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black,
-        maxLines = 2, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
     Text(
         if (time != null) "${time / 3_600_000}h ${time / 60_000 % 60}m this week (Android usage data)"
@@ -202,7 +198,7 @@ private fun Info(app: AppEntry, store: Store, time: Long?, play: () -> Unit, edi
     )
     Spacer(Modifier.height(10.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Button(play, Modifier.width(180.dp).height(50.dp), shape = TechShape) {
+        Button(play, Modifier.width(150.dp).height(40.dp), shape = TechShape) {
             Icon(Icons.Default.PlayArrow, null)
             Text("PLAY", fontWeight = FontWeight.Black)
         }
@@ -267,7 +263,7 @@ fun HomeScreen(store: Store, apps: List<AppEntry>, resumes: Int, go: (Screen) ->
     val current = shown.firstOrNull { it.pkg == selected } ?: shown.firstOrNull()
     val categories = library.map { store.game(it.pkg).category }.filter { it.isNotBlank() }.distinct().sorted()
     fun play(app: AppEntry) {
-        if (LaunchSettings.load(context, app.pkg).ask) launching = app else startGame(context, store, app.pkg)
+        if (LaunchSettings.load(context, app.pkg).ask) launching = app else playGame(context, store, app)
     }
     val filters: @Composable () -> Unit = {
         if (searching) {
@@ -283,12 +279,11 @@ fun HomeScreen(store: Store, apps: List<AppEntry>, resumes: Int, go: (Screen) ->
             }
         }
     }
-    val allApps: @Composable (Int) -> Unit = { size ->
-        Box(
-            Modifier.size(size.dp).clip(TechShape).background(Color(0xCC181D2E)).clickable { go(Screen.APPS) },
-            contentAlignment = Alignment.Center,
-        ) { Icon(AppsGlyph, "All apps", Modifier.size(32.dp)) }
-    }
+    val system: List<Triple<ImageVector, String, () -> Unit>> = listOf(
+        Triple(AppsGlyph, "All apps", { go(Screen.APPS) }),
+        Triple(Icons.Default.GearIcon, "Settings", { go(Screen.SETTINGS) }),
+        Triple(AndroidGlyph, "Android", { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }),
+    )
     val toggleSearch = {
         searching = !searching
         if (!searching) {
@@ -303,47 +298,53 @@ fun HomeScreen(store: Store, apps: List<AppEntry>, resumes: Int, go: (Screen) ->
             Crossfade(current, animationSpec = tween(animationMillis(store)), label = "hero") { Hero(it, pictures, Modifier.fillMaxSize()) }
         }
         Column(Modifier.fillMaxSize()) {
-            TopBar(go, portrait, toggleSearch)
+            TopBar(go, toggleSearch)
             filters()
-            if (current == null) {
-                Column(Modifier.padding(24.dp)) {
-                    Text(if (library.isEmpty()) "No games detected. Android does not label every game." else "Nothing matches.")
-                    Button({ go(Screen.APPS) }, shape = TechShape) { Text("Add a game") }
-                }
-            } else if (portrait) {
-                Box(Modifier.fillMaxWidth().height(250.dp).padding(horizontal = 12.dp).clip(TechShape)) {
-                    Crossfade(current, animationSpec = tween(animationMillis(store)), label = "hero") { Hero(it, pictures, Modifier.fillMaxSize()) }
-                    Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-                        Info(current, store, times[current.pkg], { play(current) }, { editing = current })
+            val empty = if (library.isEmpty()) "No games detected. Add one from All apps." else "Nothing matches."
+            if (portrait) {
+                val size = listOf(72, 88, 108)[store.tile]
+                if (current == null) {
+                    Text(empty, Modifier.padding(24.dp))
+                } else {
+                    Box(Modifier.fillMaxWidth().height(210.dp).padding(horizontal = 12.dp).clip(TechShape)) {
+                        Crossfade(current, animationSpec = tween(animationMillis(store)), label = "hero") { Hero(it, pictures, Modifier.fillMaxSize()) }
+                        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                            Info(current, store, times[current.pkg], { play(current) }, { editing = current })
+                        }
                     }
                 }
                 LazyVerticalGrid(
-                    GridCells.Adaptive((listOf(80, 100, 128)[store.tile] + 24).dp),
+                    GridCells.Adaptive((size + 24).dp),
                     Modifier.weight(1f).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(shown, key = { it.pkg }) { app ->
                         Box(contentAlignment = Alignment.Center) {
-                            Tile(app, store, app.pkg == current.pkg, listOf(80, 100, 128)[store.tile], { selected = app.pkg }, { play(app) })
+                            Tile(app, store, app.pkg == current?.pkg, size, { selected = app.pkg }, { play(app) })
                         }
                     }
-                    item { Box(contentAlignment = Alignment.Center) { allApps(listOf(80, 100, 128)[store.tile]) } }
+                    system.forEach { (icon, label, open) ->
+                        item { Box(contentAlignment = Alignment.Center) { SystemTile(icon, label, size, open) } }
+                    }
                 }
             } else {
                 val size = listOf(56, 68, 84)[store.tile]
                 LazyRow(
                     Modifier.fillMaxWidth().height((size + 32).dp),
-                    contentPadding = PaddingValues(horizontal = 24.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(shown, key = { it.pkg }) { app ->
-                        Tile(app, store, app.pkg == current.pkg, size, { selected = app.pkg }, { play(app) })
+                        Tile(app, store, app.pkg == current?.pkg, size, { selected = app.pkg }, { play(app) })
                     }
-                    item { allApps(size) }
+                    system.forEach { (icon, label, open) -> item { SystemTile(icon, label, size, open) } }
                 }
+                if (current == null) Text(empty, Modifier.padding(24.dp))
                 Spacer(Modifier.weight(1f))
-                Column(Modifier.fillMaxWidth(0.6f).padding(start = 32.dp, bottom = 12.dp)) {
-                    Info(current, store, times[current.pkg], { play(current) }, { editing = current })
+                if (current != null) {
+                    Column(Modifier.fillMaxWidth(0.6f).padding(start = 24.dp, bottom = 8.dp)) {
+                        Info(current, store, times[current.pkg], { play(current) }, { editing = current })
+                    }
                 }
             }
             Text(

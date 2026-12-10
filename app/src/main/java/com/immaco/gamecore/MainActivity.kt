@@ -6,13 +6,23 @@ import android.os.Bundle
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 
-enum class Screen { HOME, APPS, FEATURES, SAFETY, TESTER, SETTINGS }
+enum class Screen { HOME, APPS, FEATURES, SAFETY, TESTER, SETTINGS, PROFILE }
 
 /** Live input shown by the tester screen. */
 object InputLog {
@@ -45,14 +55,28 @@ class MainActivity : ComponentActivity() {
                 val context = LocalContext.current
                 val apps = remember(resumes) { launchableApps(context) }
                 val go: (Screen) -> Unit = { screen = it }
-                if (!store.onboarded) Onboarding(store) else when (screen) {
-                    Screen.HOME -> HomeScreen(store, apps, resumes, go)
-                    Screen.APPS -> AllAppsScreen(store, apps, go)
-                    Screen.FEATURES -> FeaturesScreen(store, resumes, go)
-                    Screen.SAFETY -> SafetyScreen(resumes, go)
-                    Screen.TESTER -> TesterScreen(go)
-                    Screen.SETTINGS -> SettingsScreen(store, go)
+                val millis = animationMillis(store)
+                if (!store.onboarded) Onboarding(store, go) else AnimatedContent(
+                    targetState = screen,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        (fadeIn(tween(millis, delayMillis = millis / 3, easing = Smooth)) +
+                            scaleIn(tween(millis + millis / 3, easing = Smooth), initialScale = 0.95f)) togetherWith
+                            (fadeOut(tween(millis / 2)) + scaleOut(tween(millis), targetScale = 1.03f))
+                    },
+                    label = "screen",
+                ) { shown ->
+                    when (shown) {
+                        Screen.HOME -> HomeScreen(store, apps, resumes, go)
+                        Screen.APPS -> AllAppsScreen(store, apps, go)
+                        Screen.FEATURES -> FeaturesScreen(store, go)
+                        Screen.SAFETY -> SafetyScreen(resumes, go)
+                        Screen.TESTER -> TesterScreen(go)
+                        Screen.SETTINGS -> SettingsScreen(store, go)
+                        Screen.PROFILE -> ProfileScreen(store, apps, resumes, go)
+                    }
                 }
+                LaunchOverlay(store)
             }
         }
     }
@@ -62,9 +86,34 @@ class MainActivity : ComponentActivity() {
         resumes++
     }
 
+    override fun onStart() {
+        super.onStart()
+        Music.play(applicationContext)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Console style: no status bar. A swipe from the top shows it for a moment.
+        if (hasFocus) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        }
+    }
+
+    /** Leaving GameCore cancels a start animation that has not finished. */
+    override fun onStop() {
+        super.onStop()
+        Music.pause()
+        LaunchFx.request = null
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) homePresses++
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            LaunchFx.request = null
+            homePresses++
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

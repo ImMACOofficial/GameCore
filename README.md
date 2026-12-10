@@ -3,14 +3,17 @@
 A console-style Android game launcher with optional modules. Phase 1 test build.
 
 ## In this build
-Launcher (can be the Home app), game library with names, covers, categories, notes,
-favourites, recents, search and sort, weekly playtime, themes, animation levels,
-rotation lock, introduction, safety screen, input tester, module download/install/
-disable/uninstall with a test module.
+Launcher (can be the Home app), game library, weekly playtime, themes, animation quality
+levels with a separate speed setting, selectable game-start animations, step-by-step
+first-launch setup and tour, movable and resizable game sidebar, safety screen, input
+tester, and downloadable feature packs.
+
+Feature packs are small data files kept inside the app (`packs/`). They hold no code and
+nothing is installed. Each download is checked against its size and SHA-256.
 
 ## Not built yet
-Rest of Phase 1: font choice, rearranging home sections, saved UI profiles, module
-pause, signed module list, Lite/Full packaging. Phases 2-4: see the plan document.
+Font choice, rearranging home sections, saved UI profiles, signed pack list, Lite/Full
+packaging. Phases 2-4: see the plan document.
 
 ## Build
 GitHub Actions builds on every push to `main`. Locally: JDK 17, Android SDK 34,
@@ -24,5 +27,5 @@ No key is stored in this repository. Set the secrets `KEYSTORE_BASE64`,
 Without them each build uses a temporary key: uninstall before installing a newer one.
 
 ## Permissions
-Internet (module downloads), usage access (optional, playtime), install and delete
-requests (modules, confirmed by Android each time).
+Internet (pack downloads and the optional ping graph), usage access (optional, playtime),
+display over other apps (sidebar), system settings and Do Not Disturb (optional, per game).

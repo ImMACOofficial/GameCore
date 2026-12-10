@@ -2,6 +2,8 @@ name: Build GameCore
 
 on:
   push:
+    branches: [main, cinematic-update]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -13,6 +15,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Unpack update.zip if it was uploaded
+        if: github.event_name != 'pull_request'
+        run: |
+          if [ -f update.zip ]; then
+            mv update.zip "$RUNNER_TEMP/update.zip"
+            rm -rf app modules packs
+            unzip -oq "$RUNNER_TEMP/update.zip"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -qm "Unpack update"
+            git push
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -37,19 +53,22 @@ jobs:
           BUILD_NUMBER: ${{ github.run_number }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        run: gradle assembleRelease --no-daemon
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon 2>&1 | tee build.log || {
+            grep -E '^e:|error:|What went wrong' -A2 build.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          }
 
-      - name: Collect APKs and write the module list
-        env:
-          BUILD_NUMBER: ${{ github.run_number }}
+      - name: Collect the APK and write the pack list
         run: |
           mkdir dist
           cp app/build/outputs/apk/release/app-release.apk dist/GameCore.apk
-          cp modules/testmodule/build/outputs/apk/release/testmodule-release.apk dist/GameCore-test-module.apk
-          M=dist/GameCore-test-module.apk
-          jq -n --arg sha "$(sha256sum $M | cut -d' ' -f1)" --argjson size "$(stat -c%s $M)" --argjson v "$BUILD_NUMBER" \
-            '[{id:"com.immaco.gamecore.module.test", name:"Test module", description:"Checks that downloading, installing and removing modules works.", file:"GameCore-test-module.apk", size:$size, sha256:$sha, versionCode:$v}]' \
-            > dist/modules.json
+          for f in packs/*.json; do
+            cp "$f" dist/
+            jq --arg file "$(basename "$f")" --arg sha "$(sha256sum "$f" | cut -d' ' -f1)" --argjson size "$(stat -c%s "$f")" \
+              '{id, name, description, version, file:$file, sha256:$sha, size:$size}' "$f"
+          done | jq -s . > dist/packs.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -57,8 +76,9 @@ jobs:
           path: dist/
 
       - name: Publish to Releases
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view latest >/dev/null 2>&1 || gh release create latest --title "GameCore (latest test build)" --notes "Install GameCore.apk. Modules are installed from inside the app."
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "GameCore (latest test build)" --notes "Install GameCore.apk. Feature packs are downloaded from inside the app."
           gh release upload latest dist/* --clobber

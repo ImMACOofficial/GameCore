@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 
 /** Per-game choices made before launch. The sidebar reads and updates the same values. */
@@ -47,7 +48,14 @@ data class LaunchSettings(
     }
 }
 
-fun startGame(context: Context, store: Store, pkg: String) {
+/** Plays the chosen start animation, then opens the game. */
+fun playGame(context: Context, store: Store, app: AppEntry) {
+    LaunchFx.request = LaunchFx.Request(app, store.game(app.pkg).name.ifBlank { app.label }) {
+        startGame(context, store, app.pkg)
+    }
+}
+
+private fun startGame(context: Context, store: Store, pkg: String) {
     val settings = LaunchSettings.load(context, pkg)
     if (settings.volume >= 0) {
         val audio = context.getSystemService(AudioManager::class.java)
@@ -56,6 +64,7 @@ fun startGame(context: Context, store: Store, pkg: String) {
     }
     if (settings.sidebar && Settings.canDrawOverlays(context)) SidebarService.start(context, pkg)
     launchGame(context, store, pkg)
+    Splash.show(context, store.accentColor.toArgb())
 }
 
 @Composable
@@ -126,7 +135,7 @@ fun LaunchDialog(app: AppEntry, store: Store, close: () -> Unit) {
             Button({
                 value.save(context, app.pkg)
                 close()
-                startGame(context, store, app.pkg)
+                playGame(context, store, app)
             }, shape = TechShape) { Text("START") }
         },
         dismissButton = { TextButton(close) { Text("Cancel") } },

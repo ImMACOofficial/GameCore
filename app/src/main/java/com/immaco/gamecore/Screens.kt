@@ -5,7 +5,6 @@ import android.net.Uri
 import android.provider.Settings
 import android.view.InputDevice
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,31 +12,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-@Composable
-fun Onboarding(store: Store) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text("Welcome to GameCore", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
-        Text("Your games in one console-style place. Games open as their own apps.")
-        Text("Optional features are separate downloads. You can remove them at any time.")
-        Text("No account, ads or analytics. No permission is asked until a feature needs it.")
-        Choices("How do you want to play?", listOf("Automatic", "Portrait", "Landscape"), store.rotation) { store.rotation = it }
-        ThemeChoices(store)
-        Button({ store.onboarded = true }) { Text("Start") }
-    }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Choices(title: String, options: List<String>, selected: Int, pick: (Int) -> Unit) {
     Text(title, fontWeight = FontWeight.Bold)
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { i, label -> FilterChip(selected == i, { pick(i) }, { Text(label) }) }
     }
 }
@@ -46,7 +31,23 @@ fun Choices(title: String, options: List<String>, selected: Int, pick: (Int) -> 
 fun ThemeChoices(store: Store) {
     Choices("Accent colour", Accents.map { it.first }, store.accent) { store.accent = it }
     Choices("Background", listOf("Midnight", "Black"), if (store.black) 1 else 0) { store.black = it == 1 }
-    Choices("Animations", Animations, store.animation) { store.animation = it }
+}
+
+@Composable
+fun AnimationChoices(store: Store) {
+    Choices("Animation quality", Animations, store.animation) { store.animation = it }
+    Text("Low: small effects. Medium: particles. High: 3D and shadows. Extreme: everything, more battery.")
+    Choices("Animation speed", Speeds, store.speed) { store.speed = it }
+    LaunchStylePicker(store)
+}
+
+@Composable
+fun LaunchStylePicker(store: Store) {
+    Choices("Game start animation", LaunchStyles, store.launchStyle) { store.launchStyle = it }
+    val context = LocalContext.current
+    OutlinedButton({
+        LaunchFx.request = LaunchFx.Request(null, "Preview") { Splash.show(context, store.accentColor.toArgb()) }
+    }) { Text("Preview") }
 }
 
 @Composable
@@ -70,20 +71,10 @@ fun AllAppsScreen(store: Store, apps: List<AppEntry>, go: (Screen) -> Unit) = Pa
 fun SafetyScreen(resumes: Int, go: (Screen) -> Unit) = Page("Safety and permissions", go) {
     val context = LocalContext.current
     val usage = remember(resumes) { hasUsageAccess(context) }
-    val installs = remember(resumes) { context.packageManager.canRequestPackageInstalls() }
     Panel {
         Text("Usage access: ${if (usage) "On" else "Off"}", fontWeight = FontWeight.Bold)
         Text("Used for playtime. It shows which apps you used and for how long, never what you did in them.")
         Button({ context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) { Text("Open settings") }
-    }
-    Panel {
-        Text("Install unknown apps: ${if (installs) "On" else "Off"}", fontWeight = FontWeight.Bold)
-        Text("Needed only to install modules. Android still asks you to confirm each one.")
-        Button({
-            context.startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")),
-            )
-        }) { Text("Open settings") }
     }
     val extra = listOf(
         Triple("Display over other apps", "Needed for the game sidebar.", Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
